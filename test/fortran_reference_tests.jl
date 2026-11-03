@@ -6,8 +6,14 @@ using Kraken
 using ForwardDiff
 using Zygote
 
-include("reference/KrakenReference.jl")
-const KR = KrakenReference
+# AcousticsToolboxIO is an unregistered package in lib/. Julia 1.10 ignores `[sources]`, so the test
+# environment cannot declare it; instead its folder goes on LOAD_PATH, where `using` finds it as a
+# project on every Julia version. Its own dependencies then resolve from this test environment, which
+# is why test/Project.toml lists AcousticsToolbox_jll, ForwardDiff, LinearAlgebra and Printf.
+const ACOUSTICS_TOOLBOX_IO_PATH = normpath(joinpath(@__DIR__, "..", "lib", "AcousticsToolboxIO"))
+ACOUSTICS_TOOLBOX_IO_PATH in LOAD_PATH || push!(LOAD_PATH, ACOUSTICS_TOOLBOX_IO_PATH)
+using AcousticsToolboxIO
+const KR = AcousticsToolboxIO
 
 # Cross-validation against unmodified Fortran KRAKEN: binary resolution, the .env writer, the
 # .mod/.prt readers, the runner, the comparison utility, and the per-environment regression sweep.

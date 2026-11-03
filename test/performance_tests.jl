@@ -370,7 +370,7 @@ using Zygote
 
     # The "Julia vs Fortran Performance" testset that used to live here was removed in plan task 1.6:
     # it called the `EnvKRAKEN`/`kraken` API, which exists in no loaded module, so it could never have
-    # run. Milestone 3 rebuilds the Fortran comparison on `test/reference/` (unmodified `kraken.exe`
+    # run. Milestone 3 rebuilds the Fortran comparison on what is now `lib/AcousticsToolboxIO/` (unmodified `kraken.exe`
     # from AcousticsToolbox_jll), and the timing comparison belongs there, next to the correctness one.
 
     @testset "Performance Summary" begin

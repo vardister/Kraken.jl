@@ -8,8 +8,8 @@ Kraken.jl is a pure-Julia reimplementation of Michael Porter's KRAKEN normal-mod
 acoustic propagation (from the Acoustics Toolbox), plus ideas from UnderwaterAcoustics.jl. It computes
 horizontal wavenumbers and mode shapes for a range-independent underwater environment via a
 finite-difference discretization of the depth-separated wave equation, then uses those modes to
-synthesize the acoustic pressure field. It is cross-validated against unmodified Fortran KRAKEN by a
-test-only harness under `test/reference/` (see below). There is no Fortran source, shared library, or
+synthesize the acoustic pressure field. It is cross-validated against unmodified Fortran KRAKEN
+through `AcousticsToolboxIO`, a separate package in `lib/AcousticsToolboxIO/` (see below). There is no Fortran source, shared library, or
 `Makefile` in this repo, and nothing here links against Fortran code.
 
 ## Commands
@@ -93,7 +93,7 @@ julia --project=test -e 'using Kraken; include("test/numerical_methods_tests.jl"
 julia .github/format_check.jl
 
 # Build the docs. CI builds them too, so this must stay green.
-julia --project=docs -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'   # one-time
+julia --project=docs -e 'using Pkg; Pkg.develop([PackageSpec(path="."), PackageSpec(path="lib/AcousticsToolboxIO")]); Pkg.instantiate()'   # one-time
 julia --project=docs docs/make.jl
 ```
 
@@ -117,24 +117,43 @@ and a CI job that runs every script in it; the scripts assert their own results.
 declared dependencies only and fails. A green single-file run proves less than it looks like it does
 — run the full `Pkg.test()` before pushing.
 
-### Fortran cross-validation (`test/reference/`)
+### Fortran cross-validation (`lib/AcousticsToolboxIO/`)
 
-`test/reference/KrakenReference.jl` is a test-only module — validation machinery is not public API,
-so it is deliberately not in `src/`. It `include`s, in order:
+`AcousticsToolboxIO` is its own package (`lib/AcousticsToolboxIO/Project.toml`, unregistered). It
+depends on Kraken; Kraken does not depend on it, so it is not in `src/` and nothing in the package
+loads it. It was `test/reference/KrakenReference.jl` until 2026-11; the function names did not
+change.
+
+How it gets loaded, and why the two paths differ:
+
+- **Tests**: `test/fortran_reference_tests.jl` pushes `lib/AcousticsToolboxIO` onto `LOAD_PATH` and
+  calls `using AcousticsToolboxIO`. It is *not* in `test/Project.toml`: that would need
+  `[sources]`, which Julia 1.10 ignores, and 1.10 then fails to resolve an unregistered package. On
+  `LOAD_PATH` its dependencies resolve from the test environment, so **a dependency added to
+  `lib/AcousticsToolboxIO/Project.toml` must also be added to `test/Project.toml`**, or `Pkg.test()`
+  fails to load it.
+- **Docs**: `docs/Project.toml` declares it with `[sources]`, which is fine because the docs build
+  runs on Julia 1.11+.
+- **On its own**: `julia --project=lib/AcousticsToolboxIO`; its `[sources]` points `Kraken` at this
+  checkout (1.11+).
+
+`src/AcousticsToolboxIO.jl` holds binary resolution and `include`s, in order:
 
 | File | Provides |
 |---|---|
 | `env_writer.jl` | `write_env_file` / `env_file_string` — an `UnderwaterEnv` → KRAKEN `.env` |
 | `mod_reader.jl` | `read_mod_file` (binary `.mod`), `read_grp` (the `.prt` Group Speed table), `has_group_speeds` |
 | `env_reader.jl` | `read_env_file` — `.env` → `UnderwaterEnv`; `categorize_env_tree` for bulk feature triage |
-| `runner.jl` | `run_fortran_kraken` — write, invoke, read back; raises `FortranKrakenError` |
-| `compare.jl` | `compare_with_fortran` — runs both solvers, returns a printable `FortranComparison` |
+| `flp_writer.jl` | `write_flp_file` / `flp_file_string`, the `field.exe` input |
+| `shd_reader.jl` | `read_shd_file`, the `field.exe` output |
+| `runner.jl` | `run_fortran_kraken`, `run_fortran_field`: write, invoke, read back; raises `FortranKrakenError` |
+| `compare.jl` | `compare_with_fortran`, `compare_field_with_fortran`: run both solvers and report the differences |
 
 Binaries come from `AcousticsToolbox_jll` (no Fortran toolchain needed, including in CI). Two env
 vars: `KRAKEN_FORTRAN_BIN` points at a directory containing `kraken.exe` to use a local Acoustics
 Toolbox build instead; `KRAKEN_OALIB_TESTS` points at a toolbox `tests/` tree to enable the cases
 built from its `.env` files (those files are GPL-3 and this package is MIT, so they are read in place,
-never vendored). Both are optional — everything is gated on `KrakenReference.fortran_available()` and
+never vendored). Both are optional — everything is gated on `AcousticsToolboxIO.fortran_available()` and
 skips with a message rather than erroring.
 
 Things that will bite you here, all established by running the code and recorded in

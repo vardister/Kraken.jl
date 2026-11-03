@@ -259,17 +259,20 @@ Neither affects ``\mathrm{Re}(k_r)``. The measured agreement with `kraken.exe` f
 
 ## Reading and writing `.env` files
 
-The test suite can read an Acoustics Toolbox `.env` file into an `UnderwaterEnv` and write one back
-out, including the boundary, interpolation and attenuation options above. That code lives in
-`test/reference/` rather than in the package, because it exists to drive the Fortran comparison and
-is not public API. To reuse an existing environment file:
+`AcousticsToolboxIO`, a separate package in this repository's `lib/AcousticsToolboxIO/` folder,
+reads an Acoustics Toolbox `.env` file into an `UnderwaterEnv` and writes one back out, including
+the boundary, interpolation and attenuation options above. It is not a dependency of Kraken.jl and
+is not registered; Kraken.jl's test suite uses it to drive the Fortran comparison. To reuse an
+existing environment file from a clone of the repository:
 
 ```julia
-using Kraken
-include(joinpath(pkgdir(Kraken), "test", "reference", "KrakenReference.jl"))
-case = KrakenReference.read_env_file("path/to/case.env")
+using Pkg
+Pkg.develop(path="lib/AcousticsToolboxIO")   # once, from the repository root
+
+using Kraken, AcousticsToolboxIO
+case = read_env_file("path/to/case.env")
 sol = kraken_jl(case.env, first(case.freqs))
 ```
 
-`KrakenReference.write_env_file(path, env, freq)` goes the other way. Densities are converted between
+`write_env_file(path, env, freq)` goes the other way. Densities are converted between
 the file's g/cm³ and Kraken.jl's kg/m³ in both directions.

@@ -322,7 +322,7 @@ function SampledSSP(depth, c, mode::Symbol)
     return SampledSSP1D(depth, c, ssp_interp_ctor(mode), mode)
 end
 
-# The set of valid modes, as a lookup so the error above and the reader in `test/reference/` cannot
+# The set of valid modes, as a lookup so the error above and the `.env` reader in `lib/AcousticsToolboxIO/` cannot
 # drift from what `ssp_interp_values`/`ssp_interp_ctor` actually implement.
 const SSP_INTERPOLATION_VALUES = Dict(v => k for (k, v) in SSP_INTERPOLATION_CHARS)
 

@@ -4,6 +4,16 @@ All notable changes to Kraken.jl are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses
 [semantic versioning](https://semver.org/) — in 0.x, a minor bump may be breaking.
 
+## [Unreleased]
+
+### Changed
+
+- The Fortran cross-validation code moved from `test/reference/` (the `KrakenReference` module,
+  `include`d by the tests) into `AcousticsToolboxIO`, a package of its own in
+  `lib/AcousticsToolboxIO/`. It reads and writes `.env`, `.flp`, `.mod`, `.prt` and `.shd` files and
+  runs `kraken.exe`, `krakenc.exe` and `field.exe`. Kraken does not depend on it; the test suite and
+  the docs build load it from the repository. Its functions keep their names.
+
 ## [0.4.0] — 2026-10-16
 
 Everything since 0.3.0 is new capability: reverse-mode AD, attenuation, the boundary conditions and
