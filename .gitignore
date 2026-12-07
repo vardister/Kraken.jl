@@ -26,6 +26,11 @@ plans/
 *.grn
 *.shd
 
+# Personal research material, kept locally and never versioned: the Wolfram derivation notebook
+# and the Typst companion notes to the JASA paper.
+docs/notebooks/
+docs/theory/
+
 # Resolved environments. Kraken is a library, so manifests are not committed — see
 # test/README.md for why the test environment must be dev-linked by hand.
 Manifest.toml

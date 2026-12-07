@@ -430,14 +430,9 @@ declares each one a Mooncake primitive.
   Mooncake's own `Complex` support, so there is no rule Kraken.jl could add to fix it. Lossless
   solves are unaffected and both backends handle them.
 
-## Example script and derivations
+## Example script
 
 [`examples/reverse_ad.jl`](https://github.com/vardister/Kraken.jl/blob/master/examples/reverse_ad.jl)
 in the repository is a runnable script that covers this page in more depth. It includes the
 tolerance-independence demonstration, mode-shape functionals, and a case where the layer-thickness
 derivatives were validated against central differences of unmodified Fortran `kraken.exe`.
-
-[`docs/notebooks/implicit-differentiation.nb`](https://github.com/vardister/Kraken.jl/blob/master/docs/notebooks/implicit-differentiation.nb)
-is a Wolfram notebook that derives each rule symbolically and checks it numerically against this
-implementation. It shows where each rule comes from, why the Sturm rescaling cancels, why the
-eigenvector solve has to be projected, and what dropping the interpolant term costs.
