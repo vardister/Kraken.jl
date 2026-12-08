@@ -658,9 +658,13 @@ julia --project=test -e 'using Kraken; println(pathof(Kraken))'
 > manifest also couples the tree to one Julia version (CI runs a 1.10 leg) and only works while the
 > `[[deps.Kraken]]` entry stays relative; `Pkg.develop` from outside the repo writes an *absolute*
 > path, which would hard-code one developer's machine into the repo. The startup guard is the fix
-> that has none of those costs. (Once the `julia = "1.10"` bound is dropped, a `[sources]` entry in
-> `test/Project.toml`, available from Pkg 1.11, would make the dev-link declarative and tracked; it is not
-> usable while the LTS is supported.)
+> that has none of those costs.
+>
+> **`test/Project.toml` declares `[sources] Kraken = {path = ".."}`.** On Julia 1.11 and later this
+> makes the dev-link automatic, so a fresh clone or worktree needs no setup step. It is also what
+> Pkg 1.11+ writes into the file whenever the test environment is dev-linked (kaimon's `run_tests`
+> does this), so committing it keeps the working tree clean after a test run. Julia 1.10 ignores
+> `[sources]`, so on the 1.10 leg the `Pkg.develop` step above is still required.
 
 ```bash
 # Run a single TestItems file. `t.filename` is an ABSOLUTE path, so match with `endswith`;

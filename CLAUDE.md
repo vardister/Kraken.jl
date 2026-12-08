@@ -64,8 +64,10 @@ KRAKEN_FORTRAN_BIN=~/programs/AcousticsToolboxOALIB/bin \
 KRAKEN_OALIB_TESTS=~/programs/AcousticsToolboxOALIB/tests \
   julia --project=. -e 'using Pkg; Pkg.test()'
 
-# ONE-TIME setup, REQUIRED before the single-file invocations below.
-# Run it once per clone AND once per git worktree — `.gitignore`'s bare `Manifest.toml` pattern
+# ONE-TIME setup, REQUIRED on Julia 1.10 before the single-file invocations below. On 1.11+ the
+# `[sources] Kraken = {path = ".."}` in test/Project.toml does the dev-link for you. Pkg 1.11+ also
+# writes that line back whenever the test env is dev-linked, so it is committed on purpose.
+# On 1.10, run it once per clone AND once per git worktree — `.gitignore`'s bare `Manifest.toml` pattern
 # matches at every depth, so test/Manifest.toml is never carried into a new worktree either.
 # `Kraken` is registered in General, so without this dev-link `--project=test` silently resolves
 # Kraken to the RELEASED version from the registry instead of your working tree, and you test code
