@@ -411,7 +411,7 @@ let g_rev = Zygote.gradient(slope_kr, θ_slope)[1], g_fwd = ForwardDiff.gradient
     # The Fortran column is central differences of `kraken.exe`'s own Re(kᵣ), read from the `.prt`'s
     # ten printed digits — the `.mod` is single precision and cannot resolve h1/h2 at all. Steps are
     # per-parameter because the three derivatives span four orders of magnitude. Reproducing this
-    # needs the reference harness in `test/reference/`; the numbers are quoted from a run of it, and
+    # needs `AcousticsToolboxIO` from `lib/AcousticsToolboxIO/`; the numbers are quoted from a run of it, and
     # turning that into a standing test is plan task 4.7.
     for (i, name, fortran) in
         ((11, "h0", 1.6335e-5), (12, "h1", 5.3950e-7), (13, "h2", 3.1500e-9), (1, "c0 (ctrl)", -2.780073e-4))

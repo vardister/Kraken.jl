@@ -188,9 +188,17 @@ noise, and those testsets assert a generous absolute ceiling plus the mode count
 
 ### Fortran cross-validation
 
-`fortran_reference_tests.jl` runs the suite against **unmodified** Fortran KRAKEN. The harness lives
-in `test/reference/KrakenReference.jl`. It is test-only and not part of the package, because
-validation machinery is not public API.
+`fortran_reference_tests.jl` runs the suite against **unmodified** Fortran KRAKEN. The readers,
+writers, runners and comparison functions it uses are the `AcousticsToolboxIO` package in
+`lib/AcousticsToolboxIO/`. That package depends on Kraken; Kraken does not depend on it, and it is not
+registered.
+
+The test file loads it by pushing `lib/AcousticsToolboxIO` onto `LOAD_PATH` and calling
+`using AcousticsToolboxIO`. Declaring it in `test/Project.toml` would need `[sources]`, which Julia
+1.10 ignores, and 1.10 would then fail to resolve an unregistered package. On `LOAD_PATH` the
+package's own dependencies resolve from the test environment, so `test/Project.toml` must keep
+listing `AcousticsToolbox_jll`, `ForwardDiff`, `LinearAlgebra` and `Printf`. A dependency added to
+`lib/AcousticsToolboxIO/Project.toml` has to be added to `test/Project.toml` as well.
 
 Binaries come from `AcousticsToolbox_jll`, which ships prebuilt `kraken.exe`/`krakenc.exe` for every
 platform, so **CI needs no Fortran toolchain**. To compare against a local Acoustics Toolbox build
@@ -201,7 +209,7 @@ KRAKEN_FORTRAN_BIN=~/programs/AcousticsToolboxOALIB/bin julia --project=. -e 'us
 ```
 
 The override wins when it resolves and falls back to the jll when it does not, so a stale value
-cannot break the suite. Everything is gated on `KrakenReference.fortran_available()`: a platform with
+cannot break the suite. Everything is gated on `AcousticsToolboxIO.fortran_available()`: a platform with
 neither source skips with a message rather than erroring, which is why the file is included
 unconditionally from `runtests.jl`.
 
@@ -212,7 +220,7 @@ unconditionally from `runtests.jl`.
 #### The field against `field.exe`
 
 Plan task 7.4. `field.exe` is a second binary: it reads the `.mod` that `kraken.exe` wrote plus a
-`.flp` saying where to evaluate, and writes a `.shd`. `KrakenReference.run_fortran_field` drives both
+`.flp` saying where to evaluate, and writes a `.shd`. `AcousticsToolboxIO.run_fortran_field` drives both
 in sequence and `compare_field_with_fortran` reports max and RMS dB difference.
 
 Measured RMS |ΔTL| over a 9-depth × 19-range grid, 1-10 km. The plan's bound is 0.5 dB RMS:
@@ -260,7 +268,7 @@ worst case at its *lowest* frequency, where the mesh is coarsest relative to the
 
 #### Acoustics Toolbox test cases
 
-`test/reference/env_reader.jl` parses a KRAKEN `.env` file back into an `UnderwaterEnv`, which turns
+`lib/AcousticsToolboxIO/src/env_reader.jl` parses a KRAKEN `.env` file back into an `UnderwaterEnv`, which turns
 the environments shipped with the Acoustics Toolbox into test cases. Those files are **GPL-3 while
 this package is MIT**, so they are read in place rather than copied into this repo:
 
@@ -312,7 +320,7 @@ correlation was left out of that count: at a thousand modes the writer's receive
 capped at 2001 points, cannot resolve the mode shapes, so `MunkS_500Hz.env` and the `DoubleSeamount`
 decks read ~0 on both branches.
 
-Regenerate this with `KrakenReference.categorize_env_tree` and `print_env_tree_report`. A file that
+Regenerate this with `AcousticsToolboxIO.categorize_env_tree` and `print_env_tree_report`. A file that
 uses an unsupported feature is *named*, never approximated: a case Kraken.jl cannot model fails with
 "unsupported feature: top boundary (acousto-elastic halfspace)" rather than silently mis-parsing into a plausible environment that then disagrees with Fortran for reasons nobody
 can find.
@@ -345,7 +353,7 @@ Three caveats the suite encodes rather than hides:
 
 Plan task 5.3. Milestone 5 makes `kraken_jl` return **complex** wavenumbers when an environment
 declares attenuation. `Im(kᵣ)` is compared separately from `Re(kᵣ)` and gets its own, looser
-tolerance: `KrakenReference.max_alpha_reldiff` alongside `max_kr_reldiff`.
+tolerance: `AcousticsToolboxIO.max_alpha_reldiff` alongside `max_kr_reldiff`.
 
 Max relative difference over all modes, measured 2026-08-09. The first four rows are `pekeris_env` at
 100 Hz with attenuation added; the rest are read from the toolbox tree.
@@ -650,9 +658,13 @@ julia --project=test -e 'using Kraken; println(pathof(Kraken))'
 > manifest also couples the tree to one Julia version (CI runs a 1.10 leg) and only works while the
 > `[[deps.Kraken]]` entry stays relative; `Pkg.develop` from outside the repo writes an *absolute*
 > path, which would hard-code one developer's machine into the repo. The startup guard is the fix
-> that has none of those costs. (Once the `julia = "1.10"` bound is dropped, a `[sources]` entry in
-> `test/Project.toml`, available from Pkg 1.11, would make the dev-link declarative and tracked; it is not
-> usable while the LTS is supported.)
+> that has none of those costs.
+>
+> **`test/Project.toml` declares `[sources] Kraken = {path = ".."}`.** On Julia 1.11 and later this
+> makes the dev-link automatic, so a fresh clone or worktree needs no setup step. It is also what
+> Pkg 1.11+ writes into the file whenever the test environment is dev-linked (kaimon's `run_tests`
+> does this), so committing it keeps the working tree clean after a test run. Julia 1.10 ignores
+> `[sources]`, so on the 1.10 leg the `Pkg.develop` step above is still required.
 
 ```bash
 # Run a single TestItems file. `t.filename` is an ABSOLUTE path, so match with `endswith`;
@@ -723,7 +735,7 @@ Required packages (in test/Project.toml):
 - `BenchmarkTools` - Performance tests
 - `Roots` - Root finding methods
 - `AcousticsToolbox_jll` - reference `kraken.exe`/`krakenc.exe` binaries
-- `Printf`, `LinearAlgebra` - used by the `test/reference/` harness
+- `ForwardDiff`, `Printf`, `LinearAlgebra` - also dependencies of `lib/AcousticsToolboxIO`, which resolves them from the test environment
 
 > **Stdlibs must be listed too, and `Pkg.test()` is the only check that catches a missing one.**
 > `--project=test` resolves against a manifest that already contains every stdlib as an indirect

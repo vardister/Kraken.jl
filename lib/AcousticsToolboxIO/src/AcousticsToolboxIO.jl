@@ -1,30 +1,37 @@
 """
-    KrakenReference
+    AcousticsToolboxIO
 
-Test-only harness for running **unmodified** Fortran KRAKEN as a reference oracle.
+Reads and writes Acoustics Toolbox files for Kraken.jl environments, and runs **unmodified**
+Fortran KRAKEN and `field.exe` on them so Kraken.jl's results can be checked against the originals.
 
-This is deliberately not part of the `Kraken` package: validation machinery is not public API. It
-lives under `test/reference/` and is `include`d by the test suite.
+| File | Direction |
+|---|---|
+| `.env` | [`write_env_file`](@ref) and [`read_env_file`](@ref), to and from an `UnderwaterEnv` |
+| `.flp` | [`write_flp_file`](@ref) |
+| `.mod` | [`read_mod_file`](@ref) |
+| `.prt` | [`read_grp`](@ref), the group-speed table |
+| `.shd` | [`read_shd_file`](@ref) |
+
+[`run_fortran_kraken`](@ref) and [`run_fortran_field`](@ref) write the inputs, run the binary and
+read the outputs back. [`compare_with_fortran`](@ref) and [`compare_field_with_fortran`](@ref) also
+solve the same case with Kraken.jl and report the differences.
+
+The package lives in `lib/AcousticsToolboxIO/` of the Kraken.jl repository and is not registered.
+Kraken.jl's test suite and docs build load it from there. It is not a dependency of `Kraken` itself.
 
 Binaries come from [`AcousticsToolbox_jll`](https://github.com/JuliaBinaryWrappers/AcousticsToolbox_jll.jl),
-which ships prebuilt `kraken.exe`/`krakenc.exe` for every platform — so CI needs no Fortran
-toolchain. Set `KRAKEN_FORTRAN_BIN` to a directory containing `kraken.exe` to compare against a
-local build of a specific toolbox version instead.
+which ships prebuilt `kraken.exe`, `krakenc.exe` and `field.exe` for macOS, Linux and Windows, so
+CI needs no Fortran toolchain. Set `KRAKEN_FORTRAN_BIN` to a directory containing `kraken.exe` to
+use a local Acoustics Toolbox build instead.
 
 ```julia
-include("reference/KrakenReference.jl")
-KrakenReference.fortran_available()   # false => tests skip rather than error
-KrakenReference.describe()            # one line naming the resolved binary and where it came from
+using Kraken, AcousticsToolboxIO
+AcousticsToolboxIO.fortran_available()   # false: no binary resolved, so callers skip
+AcousticsToolboxIO.describe()            # which binary resolved, and from where
+write_env_file(joinpath(dir, "case"), UnderwaterEnv(pekeris_env()...), 100.0)
 ```
-
-```julia
-KrakenReference.write_env_file(joinpath(dir, "case"), UnderwaterEnv(pekeris_env()...), 100.0)
-```
-
-The `.mod`/`.prt` readers, runner and comparison utility are added by plan tasks 3.3-3.5 and
-`include`d at the bottom of this module.
 """
-module KrakenReference
+module AcousticsToolboxIO
 
 using AcousticsToolbox_jll
 
@@ -206,7 +213,7 @@ end
 """
     describe() -> String
 
-One-line summary of what the harness resolved, for test output and for debugging a machine where
+One-line summary of which binaries resolved, for test output and for debugging a machine where
 the wrong binary is being picked up.
 """
 function describe()

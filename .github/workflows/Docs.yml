@@ -31,7 +31,10 @@ jobs:
           version: "1"
       - uses: julia-actions/cache@v2
       - name: Instantiate docs environment
-        run: julia --project=docs -e 'using Pkg; Pkg.develop(PackageSpec(path=pwd())); Pkg.instantiate()'
+        # Kraken and AcousticsToolboxIO (lib/AcousticsToolboxIO) both come from this checkout. The
+        # `[sources]` entries in docs/Project.toml say the same; developing them here keeps the step
+        # explicit.
+        run: julia --project=docs -e 'using Pkg; Pkg.develop([PackageSpec(path=pwd()), PackageSpec(path="lib/AcousticsToolboxIO")]); Pkg.instantiate()'
       - name: Build and deploy
         run: julia --project=docs docs/make.jl
         env:

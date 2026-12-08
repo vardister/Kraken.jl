@@ -5,7 +5,8 @@ Kraken.jl reimplements KRAKEN, and this page measures how far its answers are fr
 on the same environments and tabulates how far apart they are. Nothing below is copied in by hand,
 so the page cannot claim an agreement the current code does not have.
 
-The machinery is the test suite's own. `test/reference/` writes each environment as an Acoustics
+The machinery is the test suite's own. `AcousticsToolboxIO`, a package in this repository's
+`lib/AcousticsToolboxIO/` folder, writes each environment as an Acoustics
 Toolbox `.env` file, runs the Fortran program on it, reads back the `.mod`, `.prt` and `.shd` files it
 produces, and compares. The binaries come from
 [`AcousticsToolbox_jll`](https://github.com/JuliaBinaryWrappers/AcousticsToolbox_jll.jl), which ships
@@ -15,8 +16,8 @@ asserts a tolerance on every case shown here, so a regression fails CI before it
 ```@setup validation
 using Kraken, Printf, Markdown
 using CairoMakie
-include(joinpath(pkgdir(Kraken), "test", "reference", "KrakenReference.jl"))
-const KR = KrakenReference
+using AcousticsToolboxIO
+const KR = AcousticsToolboxIO
 
 # A page of empty tables would be worse than no page, so a missing binary stops the build.
 KR.fortran_available() || error("Fortran KRAKEN is not available: ", KR.describe())
