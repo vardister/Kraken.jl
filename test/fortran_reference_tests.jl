@@ -10,9 +10,26 @@ using Zygote
 # environment cannot declare it; instead its folder goes on LOAD_PATH, where `using` finds it as a
 # project on every Julia version. Its own dependencies then resolve from this test environment, which
 # is why test/Project.toml lists AcousticsToolbox_jll, ForwardDiff, LinearAlgebra and Printf.
+#
+# The folder goes in right after "@", ahead of the user's default "@v#.#" environment. Appended at
+# the end, a copy of AcousticsToolboxIO dev-linked into "@v#.#" from another clone or worktree would
+# load instead of this one. The check after `using` also catches a copy loaded earlier in the session.
 const ACOUSTICS_TOOLBOX_IO_PATH = normpath(joinpath(@__DIR__, "..", "lib", "AcousticsToolboxIO"))
-ACOUSTICS_TOOLBOX_IO_PATH in LOAD_PATH || push!(LOAD_PATH, ACOUSTICS_TOOLBOX_IO_PATH)
+if ACOUSTICS_TOOLBOX_IO_PATH ∉ LOAD_PATH
+    insert!(LOAD_PATH, something(findfirst(==("@"), LOAD_PATH), 0) + 1, ACOUSTICS_TOOLBOX_IO_PATH)
+end
 using AcousticsToolboxIO
+let resolved = realpath(pkgdir(AcousticsToolboxIO)), expected = realpath(ACOUSTICS_TOOLBOX_IO_PATH)
+    resolved == expected || error("""
+    AcousticsToolboxIO resolved to a different copy than the one in this checkout.
+
+        this checkout : $expected
+        resolved to   : $resolved
+
+    Another environment on LOAD_PATH provides it, or this session loaded it earlier. Remove it from
+    that environment (`Pkg.rm("AcousticsToolboxIO")`) or start a fresh session.
+    """)
+end
 const KR = AcousticsToolboxIO
 
 # Cross-validation against unmodified Fortran KRAKEN: binary resolution, the .env writer, the
@@ -649,11 +666,11 @@ const KR = AcousticsToolboxIO
                 ssp = [
                     0.0 1468.3 0.0 1030.0 0.0 0.0
                     D 1468.3 0.0 1030.0 0.0 0.0
-                    D+seam 1445.0 0.0 1600.0 0.0 0.0
-                    D+h 1555.0 0.0 1600.0 0.0 0.0
+                    D + seam 1445.0 0.0 1600.0 0.0 0.0
+                    D + h 1555.0 0.0 1600.0 0.0 0.0
                 ]
-                sspHS = [0.0 343.0 0.0 1.21 0.0 0.0; D+h 1830.0 0.0 2000.0 0.0 0.0]
-                return UnderwaterEnv(ssp, [0.0 0.0 D; 0.0 0.0 D+h], sspHS)
+                sspHS = [0.0 343.0 0.0 1.21 0.0 0.0; D + h 1830.0 0.0 2000.0 0.0 0.0]
+                return UnderwaterEnv(ssp, [0.0 0.0 D; 0.0 0.0 D + h], sspHS)
             end
             same_depth, offset = shelf(), shelf(; seam=eps(74.4))
 

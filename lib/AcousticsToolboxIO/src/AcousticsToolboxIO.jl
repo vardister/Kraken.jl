@@ -26,9 +26,10 @@ use a local Acoustics Toolbox build instead.
 
 ```julia
 using Kraken, AcousticsToolboxIO
-AcousticsToolboxIO.fortran_available()   # false: no binary resolved, so callers skip
+AcousticsToolboxIO.fortran_available()   # true if a binary resolved; false means callers skip
 AcousticsToolboxIO.describe()            # which binary resolved, and from where
-write_env_file(joinpath(dir, "case"), UnderwaterEnv(pekeris_env()...), 100.0)
+dir = mktempdir()
+write_env_file(joinpath(dir, "case"), UnderwaterEnv(pekeris_env()...), 100.0)   # writes case.env
 ```
 """
 module AcousticsToolboxIO

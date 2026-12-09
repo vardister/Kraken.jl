@@ -263,11 +263,13 @@ Neither affects ``\mathrm{Re}(k_r)``. The measured agreement with `kraken.exe` f
 reads an Acoustics Toolbox `.env` file into an `UnderwaterEnv` and writes one back out, including
 the boundary, interpolation and attenuation options above. It is not a dependency of Kraken.jl and
 is not registered; Kraken.jl's test suite uses it to drive the Fortran comparison. To reuse an
-existing environment file from a clone of the repository:
+existing environment file from a clone of the repository, start Julia in the repository root and
+give the two packages an environment of their own:
 
 ```julia
 using Pkg
-Pkg.develop(path="lib/AcousticsToolboxIO")   # once, from the repository root
+Pkg.activate(; temp=true)   # keeps Kraken.jl's own Project.toml untouched
+Pkg.develop([PackageSpec(path="."), PackageSpec(path="lib/AcousticsToolboxIO")])
 
 using Kraken, AcousticsToolboxIO
 case = read_env_file("path/to/case.env")
