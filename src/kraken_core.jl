@@ -989,9 +989,14 @@ function close_medium(i, n, env, head, tail, x)
     return i == n ? close_bottom(env.bottom_bc, tail, x) : x
 end
 
-# The bottom half-space's share of a mode's energy, `ψ(D)² / (2 ρb γ)`. Zero without a half-space.
+# The bottom half-space's share of a mode's energy, `ψ(D)² ∂g/∂(kr²)` with `g` the admittance of
+# `bottom_admittance`. For a lossless half-space that is `ψ(D)² / (2 ρb γ)`; for a lossy one it is
+# `ψ(D)² Re(1/(2γ̃)) / ρb`, which is what `kraken.exe` gets by differencing its admittance in
+# `Normalize`. Zero without a half-space.
 function bottom_energy(::AcousticHalfspace, v, kr, env, props)
-    return v[end]^2 / (2 * env.ρb * sqrt(kr^2 - (2pi * props.freq / env.cb)^2))
+    x = halfspace_gamma2(kr, env, props)
+    dγ = iszero(imag(x)) ? 1 / (2 * sqrt(real(x))) : real(1 / (2 * sqrt(x)))
+    return v[end]^2 * dγ / env.ρb
 end
 bottom_energy(::BoundaryCondition, v, kr, env, props) = zero(eltype(v))
 
@@ -1227,7 +1232,11 @@ Get the value of `g` for the bottom half-space finite-difference element: `√(k
 or zero when the bottom is a [`RigidBoundary`](@ref) or [`PressureRelease`](@ref) and there is no
 half-space.
 
-With a half-space, only defined for `kr >= 2π * freq / cb`, i.e. for modes that are evanescent in the
+When the half-space attenuates (`env.αb != 0`), `g = Re(√(kr² - ω²/c̃b²)) / ρb` with the complex
+sound speed `c̃b`, as in `kraken.exe`; see [`halfspace_gamma2`](@ref). That form is defined for
+every `kr`.
+
+With a lossless half-space, only defined for `kr >= 2π * freq / cb`, i.e. for modes that are evanescent in the
 bottom half-space. Below that cutoff the vertical wavenumber in the bottom is real (a radiating,
 leaky mode) and this real-valued formulation has no solution. `bisection` therefore only ever
 searches `kr ∈ [ω/cb, max(ω/c)]`; calling `get_g` (or `det_sturm`) below the cutoff throws a
@@ -1235,7 +1244,7 @@ searches `kr ∈ [ω/cb, max(ω/c)]`; calling `get_g` (or `det_sturm`) below the
 
 # Arguments
 - `kr`: trial horizontal wavenumber (1/m).
-- `env`: the environment; `cb`, `ρb` and `bottom_bc` are read.
+- `env`: the environment; `cb`, `ρb`, `αb`, `atten_units` and `bottom_bc` are read.
 - `props`: the problem properties, for the frequency.
 
 # Example
@@ -1253,8 +1262,70 @@ julia> round(get_g(kr, env, props); sigdigits=4)
 get_g(kr, env::UnderwaterEnv, props::AcousticProblemProperties) = bottom_admittance(env.bottom_bc, kr, env, props)
 
 function bottom_admittance(::AcousticHalfspace, kr, env, props)
-    g = sqrt(kr^2 - (2pi * props.freq / env.cb)^2) / env.ρb
-    return g
+    x = halfspace_gamma2(kr, env, props)
+    # The lossless branch keeps the `DomainError` below the cutoff that callers rely on.
+    γ = iszero(imag(x)) ? sqrt(real(x)) : real(sqrt(x))
+    return γ / env.ρb
+end
+
+"""
+    halfspace_loss_tangent(αb, cb, freq, units)
+
+The ratio `δ = Im(c̃b) / cb` of the bottom half-space's complex sound speed
+`c̃b = cb (1 + iδ)`, and its partial derivatives, as `(; δ, dαb, dcb, dfreq)`.
+
+`δ` is `a cb / ω` with `a` from [`attenuation_nepers_per_m`](@ref). The derivatives are stated per
+unit here because the reverse-mode rules need them and the unit conversion is a branch on a symbol.
+"""
+function halfspace_loss_tangent(αb, cb, freq, units::Symbol)
+    ω = 2pi * freq
+    δ = attenuation_nepers_per_m(αb, cb, freq, units) * cb / ω
+    z = zero(δ)
+    if iszero(αb)
+        # δ = 0, and only its slope in αb survives. `:Q` has δ = 1/(2αb) and treats αb = 0 as lossless.
+        dαb = if units === :nepers_per_m
+            cb / ω
+        elseif units === :dB_per_m
+            cb / (DB_PER_NEPER * ω)
+        elseif units === :dB_per_kmHz
+            cb / (DB_PER_NEPER_KHZ * 2pi)
+        elseif units === :dB_per_wavelength
+            1 / (DB_PER_NEPER * 2pi)
+        elseif units === :loss_parameter
+            one(δ)
+        else
+            z
+        end
+        return (; δ, dαb=dαb + z, dcb=z, dfreq=z)
+    end
+    # δ = K αb^p cb^m freq^n, so each derivative is an exponent times δ over the variable.
+    p, m, n = if units === :nepers_per_m || units === :dB_per_m
+        (1, 1, -1)
+    elseif units === :dB_per_kmHz
+        (1, 1, 0)
+    elseif units === :Q
+        (-1, 0, 0)
+    else   # :dB_per_wavelength and :loss_parameter
+        (1, 0, 0)
+    end
+    return (; δ, dαb=p * δ / αb, dcb=m * δ / cb, dfreq=n * δ / freq)
+end
+
+"""
+    halfspace_gamma2(kr, env, props)
+
+`γ̃² = kr² - ω²/c̃b²` for the bottom half-space, complex, with `c̃b` the complex sound speed that
+[`complex_soundspeed`](@ref) builds from `env.cb` and `env.αb`.
+
+`kraken.exe` closes the bottom with `Re(γ̃)/ρb` (`BCImpedanceMod.f90`: `gammaP = SQRT( x - omega2 /
+HS%cP ** 2 )`, then `f = DBLE( f )`), and so does [`get_g`](@ref). Near the cutoff `Im(ω²/c̃b²)` is
+not small against `kr² - (ω/cb)²`, so `Re(γ̃)` and the lossless `γ` differ at first order there. The
+imaginary part of `γ̃` is the half-space term of [`modal_attenuation`](@ref).
+"""
+function halfspace_gamma2(kr, env, props)
+    q2 = (2pi * props.freq / env.cb)^2
+    δ = halfspace_loss_tangent(env.αb, env.cb, props.freq, env.atten_units).δ
+    return kr^2 - q2 / complex(one(δ), δ)^2
 end
 bottom_admittance(::BoundaryCondition, kr, env, props) = zero(kr)
 
@@ -2020,9 +2091,10 @@ Two independent limits, measured against `kraken.exe` and recorded in `test/READ
 opposite ends of the mode spectrum, so the affected modes tell you which one you are looking at.
 
   * **The half-space term is first order in `2ω a_b/(c_b γ²)`, not in `a_b`.** Since `γ → 0` at the
-    bottom cutoff, a strongly attenuating half-space degrades the *least*-trapped mode first: 10%
-    for a near-cutoff mode over a 0.5 dB/λ seabed. The error comes from perturbation theory itself;
-    only a full complex solve (`krakenc.exe`) removes it.
+    bottom cutoff, a strongly attenuating half-space degrades the *least*-trapped mode first. The
+    real part of that mode's wavenumber follows `kraken.exe`, because [`get_g`](@ref) closes the
+    bottom with `Re(γ̃)` as it does. What is left against a full complex solve (`krakenc.exe`) is
+    the error of perturbation theory itself.
   * **Everything else is ordinary discretization, at second order.** The volume integral is taken
     medium by medium (see [`mode_energy`](@ref) and the note above it), so a jump in `ρ` or `α` at a
     layer interface is resolved exactly rather than averaged across by a straddling trapezoid. That
@@ -2079,10 +2151,7 @@ end
 # Bottom half-space: the mode leaks into it as ψ(D)e^{-γ(z-D)}, and the integral is closed form. A rigid
 # or vacuum bottom has no half-space, so nothing below `D` to attenuate.
 function bottom_attenuation(::AcousticHalfspace, ψ, kr, env, props)
-    ω = 2pi * props.freq
-    ab_np = attenuation_nepers_per_m(env.αb, env.cb, props.freq, env.atten_units)
-    cb_complex = complex_soundspeed(env.cb, ab_np, ω)
-    γ_complex = sqrt(complex(kr^2) - ω^2 / cb_complex^2)
+    γ_complex = sqrt(halfspace_gamma2(kr, env, props))
     return -imag(γ_complex) * ψ[end]^2 / env.ρb
 end
 bottom_attenuation(::BoundaryCondition, ψ, kr, env, props) = zero(real(eltype(ψ)))

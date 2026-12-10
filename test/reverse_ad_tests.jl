@@ -188,11 +188,26 @@ function all_modes_loss(envf, θ; freq=100.0)
 end
 
 @testset "Reverse-mode AD" begin
+    @testset "halfspace_loss_tangent" begin
+        # The stated derivatives of δ = Im(c̃b)/cb, for every attenuation unit, against ForwardDiff.
+        for units in values(Kraken.ATTENUATION_UNIT_CHARS), αb in (0.0, 0.3)
+            units === :Q && iszero(αb) && continue   # Q = 0 means lossless; δ is not continuous there
+            cb, freq = 1600.0, 120.0
+            lt = Kraken.halfspace_loss_tangent(αb, cb, freq, units)
+            δ(a, c, f) = Kraken.attenuation_nepers_per_m(a, c, f, units) * c / (2pi * f)
+            @test lt.δ ≈ δ(αb, cb, freq)
+            @test lt.dαb ≈ ForwardDiff.derivative(a -> δ(a, cb, freq), αb) rtol = 1e-12
+            @test lt.dcb ≈ ForwardDiff.derivative(c -> δ(αb, c, freq), cb) rtol = 1e-12 atol = 1e-18
+            @test lt.dfreq ≈ ForwardDiff.derivative(f -> δ(αb, cb, f), freq) rtol = 1e-12 atol = 1e-18
+        end
+    end
+
     @testset "sturm_sensitivities" begin
         # The rule's actual content, isolated: partial derivatives of the Sturm determinant at a
         # fixed `kr`. No root-finding is involved, so ForwardDiff is an exact reference here.
-        for freq in (50.0, 100.0, 250.0)
-            env = pekeris(θ0)
+        # `αb = 0.5` puts the half-space term on its lossy branch, `g = Re(γ̃)/ρb`.
+        for freq in (50.0, 100.0, 250.0), αb in (0.0, 0.5)
+            env = env_with(pekeris(θ0); αb=αb)
             props = AcousticProblemProperties(env, freq)
             cache = AcousticProblemCache(env, props)
             kr = solve_for_kr(bisection(env, props, cache)[1, :], env, props, cache)
@@ -210,6 +225,9 @@ end
             @test s.dρb ≈ ForwardDiff.derivative(x -> D(kr, env_with(env; ρb=x), props, cache), env.ρb) rtol = 1e-10
             @test s.dfreq ≈ ForwardDiff.derivative(x -> D(kr, env, props_with(props, x), cache), props.freq) rtol =
                 1e-10
+            dαb = ForwardDiff.derivative(x -> D(kr, env_with(env; αb=x), props, cache), env.αb)
+            @test s.dαb ≈ dαb rtol = 1e-10 atol = 1e-12 * abs(s.dcb)
+            iszero(αb) || @test !iszero(s.dαb)
 
             # The three mesh-length vectors, sampled: first, last (which carries the half-space
             # boundary condition and so takes a different branch), and a few in between.

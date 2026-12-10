@@ -734,17 +734,28 @@ const KR = AcousticsToolboxIO
             #   water 0.5 dB/λ          1.3e-4     4.0e-3
             #   half-space 0.05 dB/λ    1.3e-5     7.9e-4
             #   half-space 0.5 dB/λ     5.5e-4     1.0e-1
+            #
+            # Remeasured 2026-12-10, after `get_g` took `kraken.exe`'s lossy half-space condition
+            # `Re(γ̃)/ρb` (it had used the lossless `γ`, which is what the two half-space rows above
+            # were measuring, not a limit of perturbation theory):
+            #
+            #   half-space 0.05 dB/λ    1.1e-9     8.6e-3
+            #   half-space 0.5 dB/λ     6.1e-9     2.9e-3
+            #
+            # What is left on `Im(kᵣ)` is the least-trapped mode on `kraken.exe`'s default mesh:
+            # with `nmesh=5000` its value moves from -4.8413e-4 to -4.8579e-4, against -4.8553e-4
+            # here and -4.8669e-4 from `krakenc.exe`.
             atten_cases = [
                 (name="lossless control", env=() -> lossy_pekeris(), kr_rtol=1e-6, α_rtol=1e-12, lossy=false),
                 (name="water 0.5 dB/λ", env=() -> lossy_pekeris(; αp=0.5), kr_rtol=1e-3, α_rtol=2e-2, lossy=true),
                 (
                     name="half-space 0.05 dB/λ",
                     env=() -> lossy_pekeris(; αb=0.05),
-                    kr_rtol=1e-4,
-                    α_rtol=5e-3,
+                    kr_rtol=1e-6,
+                    α_rtol=3e-2,
                     lossy=true,
                 ),
-                (name="half-space 0.5 dB/λ", env=() -> lossy_pekeris(; αb=0.5), kr_rtol=3e-3, α_rtol=3e-1, lossy=true),
+                (name="half-space 0.5 dB/λ", env=() -> lossy_pekeris(; αb=0.5), kr_rtol=1e-6, α_rtol=1e-2, lossy=true),
             ]
 
             @testset "$(case.name)" for case in atten_cases
@@ -805,8 +816,9 @@ const KR = AcousticsToolboxIO
                 (
                     name="pekeris_env(αb=0.2)",
                     env=() -> UnderwaterEnv(pekeris_env(; αb=0.2)...),
-                    kr_rtol=1e-3,
-                    α_rtol=2e-1,
+                    # 3.1e-9 and 5.8e-3 since `get_g` took the lossy half-space condition (2026-12-10).
+                    kr_rtol=1e-6,
+                    α_rtol=2e-2,
                 ),
                 (
                     name="one_layer_env(α1=0.4)",

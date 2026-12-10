@@ -403,7 +403,7 @@ Returns a `NamedTuple`:
 | `D` | the determinant itself, identical to `first(det_sturm(kr, env, props, cache))` |
 | `dkr` | `∂D/∂kr`, including the path through [`get_g`](@ref) |
 | `da`, `de`, `dλ` | `∂D/∂cache.a_vec`, `.e_vec`, `.λ_scaling`, one entry per mesh point |
-| `dcb`, `dρb`, `dfreq` | `∂D/∂` the half-space parameters, via `g` only |
+| `dcb`, `dρb`, `dfreq`, `dαb` | `∂D/∂` the half-space parameters, via `g` only |
 
 # Why this is written out rather than obtained by nesting AD
 
@@ -485,34 +485,40 @@ function sturm_sensitivities(kr, env, props, cache)
     # --- The `g` path --------------------------------------------------------------------------
     h = half_space_sensitivities(dg, kr, env, props)
 
-    return (D=D, dkr=dkr + h.dkr, da=da, de=de, dλ=dλ, dcb=h.dcb, dρb=h.dρb, dfreq=h.dfreq)
+    return (D=D, dkr=dkr + h.dkr, da=da, de=de, dλ=dλ, dcb=h.dcb, dρb=h.dρb, dfreq=h.dfreq, dαb=h.dαb)
 end
 
 """
     half_space_sensitivities(dg, kr, env, props)
 
 Chain a cotangent `dg` on the bottom half-space term [`get_g`](@ref) back onto the four parameters it
-is built from, returning a `NamedTuple` `(dkr, dcb, dρb, dfreq)`.
+is built from, returning a `NamedTuple` `(dkr, dcb, dρb, dfreq, dαb)`.
 
-`g = √(kr² - q²) / ρb` with `q = 2π·freq/cb` is three scalar expressions, so both rules in this file
-state its derivatives rather than differentiating it; `test/reverse_ad_tests.jl` checks them against
+`g = Re(γ̃)/ρb` with `γ̃² = kr² - (2π·freq/cb)²/(1 + iδ)²` (see [`halfspace_gamma2`](@ref)) is a few
+scalar expressions, so both rules in this file state its derivatives rather than differentiating it; `test/reverse_ad_tests.jl` checks them against
 ForwardDiff. A rigid or vacuum bottom has no half-space and `g ≡ 0`, so every sensitivity is zero.
 """
 half_space_sensitivities(dg, kr, env, props) = half_space_sensitivities(env.bottom_bc, dg, kr, env, props)
 
 function half_space_sensitivities(::BoundaryCondition, dg, kr, env, props)
-    return (dkr=zero(dg), dcb=zero(dg), dρb=zero(dg), dfreq=zero(dg))
+    return (dkr=zero(dg), dcb=zero(dg), dρb=zero(dg), dfreq=zero(dg), dαb=zero(dg))
 end
 
 function half_space_sensitivities(::AcousticHalfspace, dg, kr, env, props)
-    q = 2pi * props.freq / env.cb
-    β = sqrt(kr^2 - q^2)
-    g = β / env.ρb
+    # g = Re(γ̃)/ρb with γ̃² = kr² - s̃ and s̃ = q²/(1 + iδ)², q = ω/cb. So ∂γ̃/∂θ = -(∂s̃/∂θ)/(2γ̃),
+    # and s̃ depends on `cb` and `freq` through both q and δ, on `αb` through δ alone.
+    lt = halfspace_loss_tangent(env.αb, env.cb, props.freq, env.atten_units)
+    w = complex(one(lt.δ), lt.δ)
+    s = (2pi * props.freq / env.cb)^2 / w^2
+    γ = sqrt(complex(kr^2) - s)
+    ds_dδ = -2im * s / w
+    dγ(ds) = real(-ds / (2γ)) / env.ρb
     return (
-        dkr=dg * kr / (env.ρb * β),
-        dcb=dg * q^2 / (env.cb * env.ρb * β),
-        dρb=(-dg * g / env.ρb),
-        dfreq=(-dg * q^2 / (props.freq * env.ρb * β)),
+        dkr=dg * real(kr / γ) / env.ρb,
+        dcb=dg * dγ(-2s / env.cb + ds_dδ * lt.dcb),
+        dρb=(-dg * real(γ) / env.ρb^2),
+        dfreq=dg * dγ(2s / props.freq + ds_dδ * lt.dfreq),
+        dαb=dg * dγ(ds_dδ * lt.dαb),
     )
 end
 
@@ -601,7 +607,7 @@ solver, and its cost is one extra pass over the mesh rather than a tape of the i
     density profile, and the mesh spacing enter. The AD backend carries these on through
     [`finite_difference_coefficients`](@ref), which is on the differentiable seam so that this
     hand-off works.
-  * through `env.cb`, `env.ρb`, and `props.freq`, which enter directly via [`get_g`](@ref)'s
+  * through `env.cb`, `env.ρb`, `env.αb`, and `props.freq`, which enter directly via [`get_g`](@ref)'s
     half-space term and never pass through the cache.
 
 `span` gets a `ZeroTangent`: it selects *which* root is found, not where that root sits.
@@ -613,7 +619,7 @@ function ChainRulesCore.rrule(::typeof(solve_for_kr), span, env, props, cache; m
     function solve_for_kr_pullback(Δkr)
         # ∂kr/∂θ = -D_θ / D_kr, scaled by the incoming cotangent.
         f = -unthunk(Δkr) / s.dkr
-        env_tangent = Tangent{typeof(env)}(; cb=f * s.dcb, ρb=f * s.dρb)
+        env_tangent = Tangent{typeof(env)}(; cb=f * s.dcb, ρb=f * s.dρb, αb=f * s.dαb)
         props_tangent = Tangent{typeof(props)}(; freq=f * s.dfreq)
         cache_tangent = Tangent{typeof(cache)}(; a_vec=f .* s.da, e_vec=f .* s.de, λ_scaling=f .* s.dλ)
         return (NoTangent(), ZeroTangent(), env_tangent, props_tangent, cache_tangent)
@@ -733,7 +739,7 @@ function ChainRulesCore.rrule(::typeof(mode_eigenvector), kr, env, props, cache;
         h = half_space_sensitivities(-Δd[N], kr, env, props)
         dkr += h.dkr - 2 * kr * dot(Δd, cache.λ_scaling)
 
-        env_tangent = Tangent{typeof(env)}(; cb=h.dcb, ρb=h.dρb)
+        env_tangent = Tangent{typeof(env)}(; cb=h.dcb, ρb=h.dρb, αb=h.dαb)
         props_tangent = Tangent{typeof(props)}(; freq=h.dfreq)
         cache_tangent = Tangent{typeof(cache)}(; a_vec=Δa, e_vec=Δe, λ_scaling=Δλ)
         return (NoTangent(), dkr, env_tangent, props_tangent, cache_tangent)
