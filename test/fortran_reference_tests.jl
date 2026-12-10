@@ -785,6 +785,18 @@ const KR = AcousticsToolboxIO
             end
         end
 
+        @testset "lossy half-space: a mode within 1e-4 of the cutoff is found" begin
+            # `kraken.exe` searches phase speeds up to `cb` exactly. This case has a seventh mode at
+            # 0.99996 `cb`, which a search that stops at 0.9999 `cb` misses; the field then differs
+            # from Fortran's by a Bartlett mismatch of 3.6e-3 (found 2026-12-10 by a
+            # matched-field inversion that compared the two codes over a prior box).
+            env = UnderwaterEnv(pekeris_env(; c0=1500.0, cb=1532.2553579, ρb=1436.88, depth=97.0947292, αb=0.5)...)
+            c = KR.compare_with_fortran(env, 250.0)
+            @test c.n_fortran == 7
+            @test c.n_julia == c.n_fortran
+            @test KR.max_kr_reldiff(c) < 1e-6
+        end
+
         @testset "M5.5: the lossy standard environments cross-validate" begin
             # Task 5.5 put `α0`/`αb` keywords on `pekeris_env` and `α0`/`α1`/`αb` on `one_layer_env`.
             # Anything the package ships as a canned environment has to agree with kraken.exe, or it

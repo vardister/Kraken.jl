@@ -943,7 +943,12 @@ mesh_soundspeed(::BoundaryCondition, env) = maxsoundspeed(env.c)
 
 # The lowest wavenumber `bisection` searches. Above a half-space's cutoff, modes are trapped; between
 # perfect boundaries every mode with `kr² > 0` is.
-kr_search_min(::AcousticHalfspace, ω, env) = ω / (0.9999 * env.cb)  # 0.9999 keeps clear of the cutoff
+function kr_search_min(::AcousticHalfspace, ω, env)
+    # Lossless: 0.9999 keeps clear of the cutoff, where `γ → 0` and the mode's energy integral
+    # diverges. A lossy half-space has `Re(γ̃) > 0` at the cutoff, and `kraken.exe` searches up to a
+    # phase speed of `cb` exactly, so the same modes are found only by going all the way.
+    return iszero(env.αb) ? ω / (0.9999 * env.cb) : ω / env.cb
+end
 kr_search_min(::BoundaryCondition, ω, env) = zero(ω)
 
 # The highest wavenumber `bisection` searches, given `max(ω/c)`. Between two rigid boundaries an
