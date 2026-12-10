@@ -13,6 +13,57 @@ All notable changes to Kraken.jl are documented here. The format follows
   `lib/AcousticsToolboxIO/`. It reads and writes `.env`, `.flp`, `.mod`, `.prt` and `.shd` files and
   runs `kraken.exe`, `krakenc.exe` and `field.exe`. Kraken does not depend on it; the test suite and
   the docs build load it from the repository. Its functions keep their names.
+- **`kraken_jl` is 4.9 to 11.8 times faster than in 0.4.0, and faster than Fortran `kraken.exe` on
+  every benchmark case.** Munk at 50 Hz (102 modes) went from 355 ms to 30.1 ms, against 31.4 ms for
+  a local gfortran build of `kraken.exe` with its process launch subtracted; Pekeris at 500 Hz from
+  12.9 ms to 1.31 ms, against 3.6 ms. Allocation per Munk solve fell from 67.9 to 10.2 MiB.
+  `test/benchmark_vs_fortran.jl` measures all of this. The changes:
+  - **Inverse iteration** tests convergence up to sign. A shift on the far side of the eigenvalue
+    flips an already-converged vector on every solve, and the old componentwise test never passed:
+    33 of Munk's 102 modes ran the full 50 iterations. The matrix is factored once per mode, by a
+    `gttrf`-style LU with reciprocal pivots into reused task-local buffers, and the convergence test
+    takes one sweep instead of three.
+  - **The default root solver is `SafeguardedNewton()`**: Newton's method on the Sturm determinant
+    inside the bisection bracket, bisecting whenever a step would leave it. On the first Munk mesh
+    it takes 7.6 determinant evaluations a mode, against 10.4 for `Brent()` and about 30 for `ITP()`,
+    whose steps on these brackets are almost all bisections. Each finer mesh starts from the
+    previous mesh's roots (`find_kr`'s new `guesses` keyword), and then takes 3.9.
+  - **Normalization** is a dot product with weights computed once per mesh (`mode_energy_weights`),
+    instead of resampling the density and rebuilding the medium meshes for every mode: 107 to 9.6
+    µs a mode.
+  - **`det_sturm` and `sturm_and_slope`** multiply by the rescaling factor only when it is not 1, and
+    handle the bottom row outside the loop. Both results are bit for bit the same; on a 6250-point
+    mesh `det_sturm` went from 41 to 18.7 µs and `sturm_and_slope` from 38.3 to 21.9 µs.
+  - `kraken_jl` no longer copies the mode matrix twice on return.
+- **`kraken_jl`'s default `abstol` and `reltol` are `1e-10`, not `1e-6`.** They apply only to a
+  NonlinearSolve `method`; `SafeguardedNewton()` converges to 16 ulps. With `Brent()` at `1e-6`,
+  Munk's wavenumbers were 1.3e-6 from `kraken.exe`; at `1e-10`, 3.7e-8. `compare_with_fortran`'s
+  defaults follow.
+- **The solver's branches compare plain values**, through `primal_value`, so a ForwardDiff solve
+  makes the same decisions as the plain one. ForwardDiff's `<` breaks ties between equal values by
+  the partials; on Pekeris at 184 Hz that sent the two down different paths and mode 9 came out
+  3e-15 apart.
+- **`SafeguardedNewton()` also stops once Newton has stalled at the determinant's rounding noise.**
+  On SWellEx-96's 32032-point finest mesh at 500 Hz the steps settled between 28 and 50 ulps, never
+  met the 16-ulp test, and every mode ran 200 iterations: the solve took 9.34 s, now 0.75 s.
+
+### Added
+
+- `test/solver_internals_tests.jl`: unit tests for the pieces above, each against an independent
+  reference (270 assertions, about 10 s).
+- The SWellEx-96 environment at 500 Hz (432 modes) in `test/benchmark_vs_fortran.jl`, from the
+  experiment's published geoacoustic model and CTD cast `i9606`.
+
+### Known issues (found with SWellEx-96, 2026-10-16)
+
+- **Mesh sizing.** Every layer's mesh spacing is `c_b / (20 f)`, from the half-space speed. With a
+  5200 m/s half-space under 1488 m/s water that is about 6 points per water wavelength; `kraken.exe`
+  sizes each medium from its own sound speed and refuses this mesh as too coarse. Wavenumbers still
+  agree to 7.7e-5, but Kraken.jl needs 5 refinement levels where `kraken.exe` needs 3, and is 2.9
+  times slower on this case (0.75 s against 0.26 s).
+- **Attenuation near the half-space cutoff.** `Im(kᵣ)` differs from `kraken.exe` by a median of 7%
+  on the default mesh and 4% at 20 points per water wavelength, and by up to about 80% for modes
+  with phase speeds near the 5200 m/s cutoff. The cause is not yet identified.
 
 ## [0.4.0] — 2026-10-16
 
