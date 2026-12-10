@@ -946,8 +946,10 @@ mesh_soundspeed(::BoundaryCondition, env) = maxsoundspeed(env.c)
 function kr_search_min(::AcousticHalfspace, ω, env)
     # Lossless: 0.9999 keeps clear of the cutoff, where `γ → 0` and the mode's energy integral
     # diverges. A lossy half-space has `Re(γ̃) > 0` at the cutoff, and `kraken.exe` searches up to a
-    # phase speed of `cb` exactly, so the same modes are found only by going all the way.
-    return iszero(env.αb) ? ω / (0.9999 * env.cb) : ω / env.cb
+    # phase speed of `cb` exactly, so the same modes are found only by going all the way. The 1e-12
+    # is for ForwardDiff at `αb = 0`: `iszero` on a `Dual` sees the seed and lands here, and at the
+    # cutoff itself `γ̃² = 0 + εi` has a square root with no derivative.
+    return iszero(env.αb) ? ω / (0.9999 * env.cb) : (1 + 1e-12) * ω / env.cb
 end
 kr_search_min(::BoundaryCondition, ω, env) = zero(ω)
 
