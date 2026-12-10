@@ -77,10 +77,14 @@ end
         # Negative imaginary part: with KRAKEN's sign convention that is a mode losing energy with
         # range. A positive one would be a mode that grows, which is the classic sign-error symptom.
         @test all(imag.(s.kr) .< 0)
-        # The real part is a second-order effect of a first-order imaginary perturbation, so it
-        # barely moves.
-        @test real.(s.kr) ≈ base.kr rtol = 1e-6
+        # The real part moves down, because the bottom is closed with `Re(γ̃)` as in `kraken.exe`,
+        # and `Re(γ̃) > γ`. The shift is largest for the mode nearest the cutoff: 2.2e-4, 5.5e-4 and
+        # 1.1e-3 relative for the three attenuations here.
+        @test all(real.(s.kr) .< base.kr)
+        @test real.(s.kr) ≈ base.kr rtol = 2e-3
+        @test argmax(base.kr .- real.(s.kr)) == length(base.kr)
     end
+    @test issorted([real(s.kr[end]) for s in sols]; rev=true)   # more loss, larger shift
 
     # Perturbation theory is linear in the attenuation -- but only where the perturbation is small
     # compared with what it perturbs, and for the half-space term that comparison is against γ²

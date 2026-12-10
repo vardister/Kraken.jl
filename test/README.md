@@ -363,7 +363,7 @@ Max relative difference over all modes, measured 2026-08-09. The first four rows
 | `pekeris_env`, lossless (control) | 5 | 1.7e-9 | 0 exactly, both sides | 1e-6 / 1e-12 |
 | `pekeris_env` + 0.5 dB/λ in the water | 5 | 1.3e-4 | 4.0e-3 | 1e-3 / 2e-2 |
 | `pekeris_env` + 0.05 dB/λ in the half-space | 5 | 1.3e-5 | 7.9e-4 | 1e-4 / 5e-3 |
-| `pekeris_env` + 0.5 dB/λ in the half-space | 5 | 5.5e-4 | 1.0e-1 | 3e-3 / 3e-1 |
+| `pekeris_env` + 0.5 dB/λ in the half-space | 5 | 6.1e-9 | 2.9e-3 | 1e-6 / 1e-2 |
 | `SedAtten/calibS_noloss.env` (control) | 11 | 6.0e-10 | 0 exactly, both sides | 1e-6 / 1e-12 |
 | `TLslices/atten.env`, 10 Hz, 0.001 dB/(km·Hz) | 44 | 7.2e-7 | 1.8e-3 | 1e-5 / 1e-2 |
 | `SedAtten/calibK.env`, 250 Hz, 0.5 dB/λ | 11 | 1.8e-4 | 1.1e-2 | 1e-3 / 5e-2 |

@@ -714,6 +714,11 @@ const KR = AcousticsToolboxIO
         #   itself is only good to about a percent, which is exactly why `krakenc.exe` — the full
         #   complex solve, plan task 5.6 — exists.
         #
+        # Correction, 2026-12-10: most of that half-space disagreement was not second-order terms.
+        # `kraken.exe` closes a lossy half-space with `Re(γ̃)/ρb` and Kraken.jl used the lossless
+        # `γ/ρb`. With `get_g` on the same condition the real parts agree to 6e-9 and `Im(kᵣ)` to
+        # 3e-3 at 0.5 dB/λ; the tables below carry both measurements.
+        #
         # So the plan's blanket 1e-3 target on the imaginary part is met for weakly attenuating
         # environments and is *not* achievable for strongly attenuating half-spaces by any
         # implementation of this method. The per-case bounds below are the usual 3-10x over the
@@ -910,20 +915,18 @@ const KR = AcousticsToolboxIO
             @test abs(alpha_at(20)[1] - fortran[1]) / abs(fortran[1]) < 1e-2
         end
 
-        @testset "M5.3: the two solvers agree to first order in α" begin
-            # The sharpest statement available about the attenuation, and the one that shows the
-            # ~1% seen above is a second-order artifact rather than a defect: shrink the
-            # attenuation and the disagreement shrinks *faster* than linearly, bottoming out at the
-            # single precision of the .mod file. A formula error would leave a floor proportional
-            # to α instead.
+        @testset "M5.3: the two solvers agree on Im(kᵣ) at every half-space attenuation" begin
+            # Until 2026-12-10 this disagreement grew faster than linearly in α (1.0e-2 at
+            # 0.5 dB/λ), which read as a second-order term of perturbation theory. It was the
+            # half-space condition: `kraken.exe` uses `Re(γ̃)` and Kraken.jl used the lossless `γ`.
+            # With the same condition on both sides the difference is 3.2e-6 at all three
+            # attenuations, which is the single precision of the .mod file.
             errs = map((0.5, 0.05, 0.005)) do αb
                 c = KR.compare_with_fortran(lossy_pekeris(; αb=αb), 250.0)
                 return c.alpha_reldiff[1]
             end
 
-            @test errs[3] < errs[2] < errs[1]        # monotone in α
-            @test errs[1] / errs[2] > 10             # faster than linear: it is the α² term
-            @test errs[3] < 1e-4                     # and it lands at the .mod's precision floor
+            @test all(errs .< 1e-4)
         end
 
         @testset "M5.3: the writer round-trips attenuation and its units" begin
